@@ -332,12 +332,16 @@ points: points, onPointsUpdated: (np) async { setState(() => points = np); await
 }),
 ],
 ),
-body: Stack(children: [
+body: SafeArea(
+child: Stack(children: [
 FlutterMap(
 mapController: mapController,
-options: MapOptions(initialCenter: points.isNotEmpty ? LatLng(points.first.lat, points.first.lng) : const LatLng(34.7754, 32.4245), initialZoom: 12.5),
+options: MapOptions(initialCenter: points.isNotEmpty ? LatLng(points.first.lat, points.first.lng) : const LatLng(34.7754, 32.4245), initialZoom: 13.0),
 children: [
-TileLayer(urlTemplate: 'openstreetmap.org{z}/{x}/{y}.png', userAgentPackageName: 'com.eoap.chlorine', tileProvider: CachedTileProvider(store: cacheStore)),
+TileLayer(
+urlTemplate: 'cartocdn.com{z}/{x}/{y}.png',
+tileProvider: CachedTileProvider(store: cacheStore),
+),
 MarkerLayer(markers: [
 if (currentPosition != null)
 Marker(point: LatLng(currentPosition!.latitude, currentPosition!.longitude), width: 30, height: 30, child: const Icon(Icons.navigation, color: Colors.blue, size: 30)),
@@ -355,13 +359,14 @@ Icon(Icons.location_on, color: todayRecords.containsKey(p.id) ? Colors.green : C
 ]),
 ],
 ),
-Positioned(bottom: 20, left: 16, right: 16, child: ElevatedButton.icon(
+Positioned(bottom: 16, left: 16, right: 16, child: ElevatedButton.icon(
 style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade800, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16)),
 icon: isSending ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.send),
 label: Text(isSending ? 'Αποστολή...' : 'Αποστολή Τέλους Ημέρας (${todayRecords.length}/${points.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
 onPressed: isSending ? null : sendEndOfDayReport,
 )),
 ]),
+),
 );
 }
 }
