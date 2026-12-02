@@ -91,7 +91,7 @@ class MapHomeScreenState extends State<MapHomeScreen> {
   Future<void> initApp() async {
     final dir = await getApplicationDocumentsDirectory();
     setState(() {
-      cacheStore = FileCacheStore('${dir.path}/mapCache');
+    cacheStore = MemCacheStore();
     });
     await [Permission.location, Permission.camera, Permission.storage].request();
     await loadData();
