@@ -12,6 +12,7 @@ dependencies:
   flutter_map: ^6.1.0
   flutter_map_cache: ^1.5.0
   dio_cache_interceptor: ^3.5.0
+  dio_cache_interceptor_file_store: ^1.2.3
   latlong2: ^0.9.0
   geolocator: ^11.0.0
   image_picker: ^1.0.7
