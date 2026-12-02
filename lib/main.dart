@@ -347,7 +347,6 @@ options: MapOptions(initialCenter: points.isNotEmpty ? LatLng(points.first.lat, 
 children: [
 TileLayer(
 urlTemplate: 'arcgisonline.com{z}/{y}/{x}',
-tileProvider: CachedTileProvider(store: cacheStore!),
 ),
 MarkerLayer(markers: [
 if (currentPosition != null)
