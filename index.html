@@ -9,7 +9,7 @@
     body, html { margin: 0; padding: 0; height: 100%; background: #f4f6f8; }
     #header { height: 56px; background: #0d47a1; color: white; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: bold; }
     #header button { background: rgba(255,255,255,0.25); border: none; color: white; padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; margin-left: 6px; }
-    #mapFrame { width: 100%; height: 48vh; border: none; display: block; background: #ddd; }
+    #mapFrame { width: 100%; height: 48vh; border: none; display: block; background: #e0e0e0; }
     #listArea { padding: 12px 14px 90px 14px; overflow-y: auto; height: calc(52vh - 56px); }
     .pt-card { background: white; border-radius: 10px; padding: 14px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); display: flex; justify-content: space-between; align-items: center; border-left: 6px solid #d32f2f; }
     .pt-card.done { border-left-color: #2e7d32; }
@@ -38,8 +38,8 @@
   </div>
 </div>
 
-<!-- Ενσωματωμένος Χάρτης Επαρχίας Πάφου (OpenStreetMap Embed) -->
-<iframe id="mapFrame" src="https://openstreetmap.org"></iframe>
+<!-- Κανονικός Google Map Επαρχίας Πάφου -->
+<iframe id="mapFrame" src="https://google.com"></iframe>
 
 <div id="listArea"></div>
 <button id="sendBtn" onclick="sendDailyReport()">Αποστολή Τέλους Ημέρας</button>
@@ -147,8 +147,7 @@ function render() {
 }
 
 function showOnMap(lat, lng) {
-  var b1 = (lng - 0.01).toFixed(4), b2 = (lat - 0.01).toFixed(4), b3 = (lng + 0.01).toFixed(4), b4 = (lat + 0.01).toFixed(4);
-  document.getElementById('mapFrame').src = 'https://openstreetmap.org' + b1 + '%2C' + b2 + '%2C' + b3 + '%2C' + b4 + '&layer=mapnik&marker=' + lat + '%2C' + lng;
+  document.getElementById('mapFrame').src = 'https://google.com' + lat + ',' + lng + '&z=15&output=embed';
 }
 
 function refreshGPS() {
@@ -196,14 +195,15 @@ function handlePhoto(inp) {
 function updatePhoto() {
   var b = document.getElementById('photoBtn');
   b.className = tempPhoto ? 'btn btn-green' : 'btn btn-orange';
-
   b.innerText = tempPhoto ? 'Φωτογραφία ΟΚ (Πάτα για αλλαγή)' : 'Λήψη Φωτογραφίας';
-document.getElementById('photoPreview').innerHTML = tempPhoto ? '' : '';
+  document.getElementById('photoPreview').innerHTML = tempPhoto ? '<img src="' + tempPhoto + '" style="max-height:100px;">' : '';
 }
+
 function savePointCheck() {
-var ph = document.getElementById('fPhotometer').value.trim();
-var ch = document.getElementById('fChlorine').value.trim();
-if (!ph || !ch || !tempPhoto) { alert('Συμπληρώστε όλα τα πεδία και φωτογραφία!'); return; }
+  var ph = document.getElementById('fPhotometer').value.trim();
+  var ch = document.getElementById('fChlorine').value.trim();
+
+  if (!ph || !ch || !tempPhoto) { alert('Συμπληρώστε όλα τα πεδία και φωτογραφία!'); return; }
 records[activePoint.id] = {
 name: activePoint.name, photometer: ph, chlorine: ch,
 unit: document.getElementById('fUnit').value, notes: document.getElementById('fNotes').value.trim(),
@@ -301,4 +301,5 @@ window.location.href = 'mailto:' + recips + '?subject=' + encodeURIComponent('Α
 }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 render();
+
 
