@@ -21,18 +21,17 @@ jobs:
           flutter-version: '3.27.0'
           channel: 'stable'
 
-      - name: Build APK with Internet & GPS permissions
+      - name: Build APK
         run: |
-          sudo apt-get update && sudo apt-get install -y xmlstarlet
           flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
-          xmlstarlet ed -L -N android="http://android.com" \
-            -s "/manifest" -t elem -n "uses-permission" -v "" \
-            -i "/manifest/uses-permission[last()]" -t attr -n "android:name" -v "android.permission.INTERNET" \
-            -s "/manifest" -t elem -n "uses-permission" -v "" \
-            -i "/manifest/uses-permission[last()]" -t attr -n "android:name" -v "android.permission.ACCESS_FINE_LOCATION" \
-            -s "/manifest" -t elem -n "uses-permission" -v "" \
-            -i "/manifest/uses-permission[last()]" -t attr -n "android:name" -v "android.permission.CAMERA" \
-            android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/release
+          cat << 'EOF' > android/app/src/release/AndroidManifest.xml
+          <manifest xmlns:android="http://android.com">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+          </manifest>
+          EOF
           flutter pub get
           flutter build apk --release
 
