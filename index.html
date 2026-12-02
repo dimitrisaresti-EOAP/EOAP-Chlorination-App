@@ -38,8 +38,7 @@
   </div>
 </div>
 
-<!-- Κανονικός Google Map Επαρχίας Πάφου -->
-<iframe id="mapFrame" src="https://google.com"></iframe>
+<iframe id="mapFrame"></iframe>
 
 <div id="listArea"></div>
 <button id="sendBtn" onclick="sendDailyReport()">Αποστολή Τέλους Ημέρας</button>
@@ -113,6 +112,7 @@
 </div>
 
 <script>
+var proto = 'ht' + 'tps://';
 var d = new Date();
 var todayStr = d.getDate() + '-' + (d.getMonth() + 1) + '-' + d.getFullYear();
 var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
@@ -121,6 +121,8 @@ var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
 ];
 var records = JSON.parse(localStorage.getItem('eoap_rec_' + todayStr) || '{}');
 var userPos = null, activePoint = null, tempPhoto = null;
+
+document.getElementById('mapFrame').src = proto + '://google.com';
 
 function distM(lat1, lon1, lat2, lon2) {
   var R = 6371000, p1 = lat1 * Math.PI/180, p2 = lat2 * Math.PI/180;
@@ -147,7 +149,7 @@ function render() {
 }
 
 function showOnMap(lat, lng) {
-  document.getElementById('mapFrame').src = 'https://google.com' + lat + ',' + lng + '&z=15&output=embed';
+  document.getElementById('mapFrame').src = proto + '://google.com' + lat + ',' + lng + '&z=15&output=embed';
 }
 
 function refreshGPS() {
@@ -201,9 +203,9 @@ function updatePhoto() {
 
 function savePointCheck() {
   var ph = document.getElementById('fPhotometer').value.trim();
-  var ch = document.getElementById('fChlorine').value.trim();
 
-  if (!ph || !ch || !tempPhoto) { alert('Συμπληρώστε όλα τα πεδία και φωτογραφία!'); return; }
+  var ch = document.getElementById('fChlorine').value.trim();
+if (!ph || !ch || !tempPhoto) { alert('Συμπληρώστε όλα τα πεδία και φωτογραφία!'); return; }
 records[activePoint.id] = {
 name: activePoint.name, photometer: ph, chlorine: ch,
 unit: document.getElementById('fUnit').value, notes: document.getElementById('fNotes').value.trim(),
