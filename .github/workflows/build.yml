@@ -21,20 +21,11 @@ jobs:
           flutter-version: '3.27.0'
           channel: 'stable'
 
-      - name: Create Android project, configure permissions & build APK
+      - name: Create Android project, add permissions & build APK
         run: |
           flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          perms = """<uses-permission android:name="android.permission.INTERNET"/>
-          <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-          <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-          <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-          <uses-permission android:name="android.permission.CAMERA"/>
-          <application"""
-          open(p, "w").write(s.replace("<application", perms, 1))
-          '
+          awk '/<application/{print "    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>"}1' android/app/src/main/AndroidManifest.xml > tmp.xml && mv tmp.xml android/app/src/main/AndroidManifest.xml
+          cat android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
 
