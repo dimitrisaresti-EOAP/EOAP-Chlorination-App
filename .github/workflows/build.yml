@@ -24,14 +24,8 @@ jobs:
       - name: Build APK
         run: |
           flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
-          mkdir -p android/app/src/release
-          cat << 'EOF' > android/app/src/release/AndroidManifest.xml
-          <manifest xmlns:android="http://android.com">
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-          </manifest>
-          EOF
+          sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n</manifest>|' android/app/src/main/AndroidManifest.xml
+          cat android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
 
