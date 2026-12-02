@@ -73,7 +73,7 @@ class MapHomeScreen extends StatefulWidget {
 
 class MapHomeScreenState extends State<MapHomeScreen> {
   final MapController mapController = MapController();
-  final CacheStore cacheStore = MemCacheStore();
+  CacheStore? cacheStore;
   String userName = '';
   List<MapPoint> points = [];
   Map<String, CheckRecord> todayRecords = {};
@@ -88,6 +88,10 @@ class MapHomeScreenState extends State<MapHomeScreen> {
   }
 
   Future<void> initApp() async {
+    final dir = await getApplicationDocumentsDirectory();
+    setState(() {
+      cacheStore = FileCacheStore('${dir.path}/mapCache');
+    });
     await [Permission.location, Permission.camera, Permission.storage].request();
     await loadData();
     checkDailyUser();
@@ -226,10 +230,10 @@ class MapHomeScreenState extends State<MapHomeScreen> {
                 },
               ),
             ]),
-          ),
-          actions: [
 
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')),
+            ),
+actions: [
+TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')),
 ElevatedButton(
 onPressed: () async {
 if (photoCtrl.text.isEmpty || chlCtrl.text.isEmpty || photoPath == null) {
@@ -333,14 +337,16 @@ points: points, onPointsUpdated: (np) async { setState(() => points = np); await
 ],
 ),
 body: SafeArea(
-child: Stack(children: [
+child: cacheStore == null
+? const Center(child: CircularProgressIndicator())
+: Stack(children: [
 FlutterMap(
 mapController: mapController,
 options: MapOptions(initialCenter: points.isNotEmpty ? LatLng(points.first.lat, points.first.lng) : const LatLng(34.7754, 32.4245), initialZoom: 13.0),
 children: [
 TileLayer(
-urlTemplate: 'cartocdn.com{z}/{x}/{y}.png',
-tileProvider: CachedTileProvider(store: cacheStore),
+urlTemplate: 'arcgisonline.com{z}/{y}/{x}',
+tileProvider: CachedTileProvider(store: cacheStore!),
 ),
 MarkerLayer(markers: [
 if (currentPosition != null)
