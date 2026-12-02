@@ -322,7 +322,7 @@ TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο'))
 ElevatedButton(onPressed: () {
 if (pinCtrl.text == '1234') {
 Navigator.pop(ctx);
-Navigator.push(context, MaterialPageRoute(builder: () => AdminScreen(
+Navigator.push(context, MaterialPageRoute(builder: (_) => AdminScreen(
 points: _points, onPointsUpdated: (np) async { setState(() => _points = np); await _savePoints(); },
 )));
 }
