@@ -18,12 +18,13 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.27.0'
           channel: 'stable'
 
-      - name: Create Android project & build APK
+      - name: Create Android project, configure permissions & build APK
         run: |
           flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <uses-permission android:name="android.permission.CAMERA"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
 
