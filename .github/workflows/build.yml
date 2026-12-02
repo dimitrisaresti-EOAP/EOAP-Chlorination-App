@@ -18,7 +18,7 @@ jobs:
 
       - name: Create Android project & build APK
         run: |
-          flutter create . --platforms=android --org com.eoap.chlorine
+          flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
           flutter pub get
           flutter build apk --release
 
