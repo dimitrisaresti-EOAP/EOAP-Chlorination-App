@@ -6,11 +6,14 @@
   <title>ΕΟΑΠ Έλεγχος Χλωρίου</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
-    body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #e8ecef; }
+    body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #dfe6e9; }
     #header { height: 56px; background: #0d47a1; color: white; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: bold; z-index: 1000; position: relative; }
     #header button { background: rgba(255,255,255,0.25); border: none; color: white; padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; margin-left: 6px; }
-    #map { height: calc(100vh - 56px); width: 100%; z-index: 1; }
+    #mapWrap { position: relative; width: 100%; height: calc(100vh - 56px); overflow: hidden; touch-action: none; background: #d0d7de; }
+    #tileLayer, #markerLayer { position: absolute; inset: 0; }
     #sendBtn { position: fixed; bottom: 18px; left: 16px; right: 16px; z-index: 1000; background: #1565c0; color: white; border: none; padding: 16px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    #zoomBtns { position: fixed; top: 70px; left: 14px; z-index: 900; display: flex; flex-direction: column; gap: 6px; }
+    #zoomBtns button { width: 40px; height: 40px; font-size: 20px; font-weight: bold; border: none; border-radius: 8px; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.3); cursor: pointer; }
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2000; align-items: center; justify-content: center; padding: 16px; }
     .modal.active { display: flex; }
     .card { background: white; width: 100%; max-width: 440px; border-radius: 14px; padding: 20px; max-height: 90vh; overflow-y: auto; }
@@ -36,7 +39,16 @@
   </div>
 </div>
 
-<div id="map"></div>
+<div id="zoomBtns">
+  <button onclick="changeZoom(1)">+</button>
+  <button onclick="changeZoom(-1)">-</button>
+</div>
+
+<div id="mapWrap">
+  <div id="tileLayer"></div>
+  <div id="markerLayer"></div>
+</div>
+
 <button id="sendBtn" onclick="sendDailyReport()">Αποστολή Τέλους Ημέρας</button>
 
 <div id="userModal" class="modal">
@@ -109,100 +121,132 @@
 
 <script>
 var P = window.location.protocol + '//';
-var css = document.createElement('link');
-css.rel = 'stylesheet';
-css.href = P + '://unpkg.com';
-document.head.appendChild(css);
+var d = new Date();
+var todayStr = d.getDate() + '-' + (d.getMonth() + 1) + '-' + d.getFullYear();
+var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
+  { id: '1', name: 'Γεροσκήπου Κέντρο (Δείγμα)', lat: 34.7595, lng: 32.4518 },
+  { id: '2', name: 'Πάφος Δεξαμενή (Δείγμα)', lat: 34.7754, lng: 32.4245 }
+];
+var records = JSON.parse(localStorage.getItem('eoap_rec_' + todayStr) || '{}');
+var userPos = null, activePoint = null, tempPhoto = null, isSat = false;
 
-var scr = document.createElement('script');
-scr.src = P + '://unpkg.com';
-scr.onload = initApp;
-document.head.appendChild(scr);
+// Μηχανή Χάρτη Χωρίς Εξωτερικές Βιβλιοθήκες
+var centerLat = 34.7754, centerLng = 32.4245, zoom = 11;
+var wrap = document.getElementById('mapWrap');
 
-function initApp() {
-  var d = new Date();
-  var todayStr = d.getDate() + '-' + (d.getMonth() + 1) + '-' + d.getFullYear();
-  var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
-    { id: '1', name: 'Γεροσκήπου Κέντρο (Δείγμα)', lat: 34.7595, lng: 32.4518 },
-    { id: '2', name: 'Πάφος Δεξαμενή (Δείγμα)', lat: 34.7754, lng: 32.4245 }
-  ];
-  var records = JSON.parse(localStorage.getItem('eoap_rec_' + todayStr) || '{}');
-  var userPos = null, activePoint = null, tempPhoto = null, isSat = false;
+function lat2tile(lat, z) { return (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z); }
+function lng2tile(lng, z) { return (lng + 180) / 360 * Math.pow(2, z); }
+function tile2lat(y, z) { var n = Math.PI - 2 * Math.PI * y / Math.pow(2, z); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); }
+function tile2lng(x, z) { return x / Math.pow(2, z) * 360 - 180; }
 
-  var map = L.map('map').setView([34.7754, 32.4245], 11);
-  var street = L.tileLayer(P + 'tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-  var sat = L.tileLayer(P + '://arcgisonline.com{z}/{y}/{x}', { maxZoom: 19 });
+function drawMap() {
+  var w = wrap.clientWidth, h = wrap.clientHeight;
+  var cx = lng2tile(centerLng, zoom), cy = lat2tile(centerLat, zoom);
+  var tilesX = Math.ceil(w / 256) + 2, tilesY = Math.ceil(h / 256) + 2;
+  var startX = Math.floor(cx - tilesX / 2), startY = Math.floor(cy - tilesY / 2);
+  var maxT = Math.pow(2, zoom);
 
-  window.toggleLayer = function() {
-    if (isSat) { map.removeLayer(sat); street.addTo(map); } else { map.removeLayer(street); sat.addTo(map); }
-    isSat = !isSat;
-  };
-
-  var markers = L.layerGroup().addTo(map);
-  var uMarker = null;
-
-  function render() {
-    markers.clearLayers();
-    points.forEach(function(p) {
-      var col = records[p.id] ? '#2e7d32' : '#d32f2f';
-      var ic = L.divIcon({
-        className: '',
-        html: '<div style="text-align:center;width:120px;margin-left:-60px;"><div style="background:white;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:bold;border:1px solid #666;">' + p.name + '</div><div style="width:20px;height:20px;background:' + col + ';border:2px solid white;border-radius:50%;margin:2px auto;box-shadow:0 1px 4px rgba(0,0,0,0.5);"></div></div>'
-      });
-      L.marker([p.lat, p.lng], { icon: ic }).addTo(markers).on('click', function() { clickPoint(p); });
-    });
-    document.getElementById('sendBtn').innerText = 'Αποστολή Τέλους Ημέρας (' + Object.keys(records).length + '/' + points.length + ')';
-  }
-
-  if (navigator.geolocation) {
-    navigator.geolocation.watchPosition(function(pos) {
-      userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      if (!uMarker) uMarker = L.circleMarker([userPos.lat, userPos.lng], { radius: 8, color: '#fff', fillColor: '#1976d2', fillOpacity: 1 }).addTo(map);
-      else uMarker.setLatLng([userPos.lat, userPos.lng]);
-    });
-  }
-
-  window.centerGPS = function() { if (userPos) map.setView([userPos.lat, userPos.lng], 15); else alert('Ενεργοποιήστε το GPS'); };
-
-  function distM(lat1, lon1, lat2, lon2) {
-    var R = 6371000, p1 = lat1 * Math.PI/180, p2 = lat2 * Math.PI/180;
-    var dp = (lat2-lat1)*Math.PI/180, dl = (lon2-lon1)*Math.PI/180;
-    var a = Math.sin(dp/2)*Math.sin(dp/2) + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  }
-
-  function clickPoint(p) {
-    if (!userPos) { alert('Περιμένετε σήμα GPS...'); return; }
-    var d = distM(userPos.lat, userPos.lng, p.lat, p.lng);
-    if (d > 50) { alert('Εκτός εμβέλειας! Απέχετε ' + Math.round(d) + ' μέτρα (όριο 50μ).'); return; }
-    activePoint = p;
-    var ex = records[p.id] || {};
-    document.getElementById('formPointTitle').innerText = p.name;
-    document.getElementById('fPhotometer').value = ex.photometer || '';
-    document.getElementById('fChlorine').value = ex.chlorine || '';
-    document.getElementById('fUnit').value = ex.unit || 'g';
-    document.getElementById('fNotes').value = ex.notes || '';
-    tempPhoto = ex.photo || null;
-    updatePhoto();
-    document.getElementById('formModal').classList.add('active');
-  }
-
-  window.handlePhoto = function(inp) {
-    if (inp.files && inp.files[0]) {
-      var r = new FileReader();
-      r.onload = function(e) { tempPhoto = e.target.result; updatePhoto(); };
-      r.readAsDataURL(inp.files[0]);
+  var tHtml = '';
+  for (var x = startX; x <= startX + tilesX; x++) {
+    for (var y = startY; y <= startY + tilesY; y++) {
+      if (y < 0 || y >= maxT) continue;
+      var tx = ((x % maxT) + maxT) % maxT;
+      var px = Math.round(w / 2 + (x - cx) * 256);
+      var py = Math.round(h / 2 + (y - cy) * 256);
+      var url = isSat
+        ? (P + '://arcgisonline.com' + zoom + '/' + y + '/' + tx)
+        : (P + 'tile.openstreetmap.org/' + zoom + '/' + tx + '/' + y + '.png');
+      tHtml += '<img src="' + url + '" style="position:absolute;left:' + px + 'px;top:' + py + 'px;width:256px;height:256px;pointer-events:none;" />';
     }
-  };
+  }
+  document.getElementById('tileLayer').innerHTML = tHtml;
 
-  function updatePhoto() {
-    var b = document.getElementById('photoBtn');
-    b.className = tempPhoto ? 'btn btn-green' : 'btn btn-orange';
-    b.innerText = tempPhoto ? 'Φωτογραφία ΟΚ (Πάτα για αλλαγή)' : 'Λήψη Φωτογραφίας';
-
-  document.getElementById('photoPreview').innerHTML = tempPhoto ? '' : '';
+  var mHtml = '';
+  if (userPos) {
+    var ux = Math.round(w / 2 + (lng2tile(userPos.lng, zoom) - cx) * 256);
+    var uy = Math.round(h / 2 + (lat2tile(userPos.lat, zoom) - cy) * 256);
+    mHtml += '<div style="position:absolute;left:' + (ux - 8) + 'px;top:' + (uy - 8) + 'px;width:16px;height:16px;background:#1976d2;border:3px solid white;border-radius:50%;box-shadow:0 0 6px #000;"></div>';
+  }
+  for (var i = 0; i < points.length; i++) {
+    var p = points[i];
+    var px = Math.round(w / 2 + (lng2tile(p.lng, zoom) - cx) * 256);
+    var py = Math.round(h / 2 + (lat2tile(p.lat, zoom) - cy) * 256);
+    var col = records[p.id] ? '#2e7d32' : '#d32f2f';
+    mHtml += '<div onclick="clickPoint(' + i + ')" style="position:absolute;left:' + (px - 60) + 'px;top:' + (py - 36) + 'px;width:120px;text-align:center;cursor:pointer;">' +
+      '<div style="background:white;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:bold;border:1px solid #555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + p.name + '</div>' +
+      '<div style="width:20px;height:20px;background:' + col + ';border:2px solid white;border-radius:50%;margin:2px auto;box-shadow:0 2px 5px rgba(0,0,0,0.5);"></div></div>';
+  }
+  document.getElementById('markerLayer').innerHTML = mHtml;
+  document.getElementById('sendBtn').innerText = 'Αποστολή Τέλους Ημέρας (' + Object.keys(records).length + '/' + points.length + ')';
 }
-window.savePointCheck = function() {
+
+// Σύρσιμο χάρτη με ποντίκι ή δάχτυλο
+
+  var dragging = false, lastX = 0, lastY = 0;
+wrap.onpointerdown = function(e) { if (e.target.id === 'mapWrap' || e.target.id === 'markerLayer') { dragging = true; lastX = e.clientX; lastY = e.clientY; } };
+window.onpointermove = function(e) {
+if (!dragging) return;
+var dx = e.clientX - lastX, dy = e.clientY - lastY;
+lastX = e.clientX; lastY = e.clientY;
+var cx = lng2tile(centerLng, zoom) - dx / 256;
+var cy = lat2tile(centerLat, zoom) - dy / 256;
+centerLng = tile2lng(cx, zoom);
+centerLat = tile2lat(cy, zoom);
+drawMap();
+};
+window.onpointerup = function() { dragging = false; };
+wrap.onwheel = function(e) { changeZoom(e.deltaY < 0 ? 1 : -1); };
+function changeZoom(dz) {
+zoom = Math.max(8, Math.min(18, zoom + dz));
+drawMap();
+}
+function toggleLayer() { isSat = !isSat; drawMap(); }
+if (navigator.geolocation) {
+navigator.geolocation.watchPosition(function(pos) {
+userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+drawMap();
+});
+}
+function centerGPS() {
+if (userPos) { centerLat = userPos.lat; centerLng = userPos.lng; zoom = 15; drawMap(); }
+else alert('Ενεργοποιήστε το GPS στη συσκευή σας.');
+}
+function distM(lat1, lon1, lat2, lon2) {
+var R = 6371000, p1 = lat1 * Math.PI/180, p2 = lat2 * Math.PI/180;
+var dp = (lat2-lat1)*Math.PI/180, dl = (lon2-lon1)*Math.PI/180;
+var a = Math.sin(dp/2)*Math.sin(dp/2) + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
+return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+function clickPoint(idx) {
+var p = points[idx];
+if (!userPos) { alert('Περιμένετε σήμα GPS...'); return; }
+var d = distM(userPos.lat, userPos.lng, p.lat, p.lng);
+if (d > 50) { alert('Εκτός εμβέλειας! Απέχετε ' + Math.round(d) + ' μέτρα (όριο 50μ).'); return; }
+activePoint = p;
+var ex = records[p.id] || {};
+document.getElementById('formPointTitle').innerText = p.name;
+document.getElementById('fPhotometer').value = ex.photometer || '';
+document.getElementById('fChlorine').value = ex.chlorine || '';
+document.getElementById('fUnit').value = ex.unit || 'g';
+document.getElementById('fNotes').value = ex.notes || '';
+tempPhoto = ex.photo || null;
+updatePhoto();
+document.getElementById('formModal').classList.add('active');
+}
+function handlePhoto(inp) {
+if (inp.files && inp.files[0]) {
+var r = new FileReader();
+r.onload = function(e) { tempPhoto = e.target.result; updatePhoto(); };
+r.readAsDataURL(inp.files[0]);
+}
+}
+function updatePhoto() {
+var b = document.getElementById('photoBtn');
+b.className = tempPhoto ? 'btn btn-green' : 'btn btn-orange';
+b.innerText = tempPhoto ? 'Φωτογραφία ΟΚ (Πάτα για αλλαγή)' : 'Λήψη Φωτογραφίας';
+document.getElementById('photoPreview').innerHTML = tempPhoto ? '' : '';
+}
+function savePointCheck() {
 var ph = document.getElementById('fPhotometer').value.trim();
 var ch = document.getElementById('fChlorine').value.trim();
 if (!ph || !ch || !tempPhoto) { alert('Συμπληρώστε όλα τα πεδία και φωτογραφία!'); return; }
@@ -213,46 +257,53 @@ photo: tempPhoto, time: new Date().toLocaleTimeString('el-GR', {hour:'2-digit', 
 };
 localStorage.setItem('eoap_rec_' + todayStr, JSON.stringify(records));
 closeModal('formModal');
-render();
-};
+drawMap();
+}
 var sDate = localStorage.getItem('eoap_udate'), sName = localStorage.getItem('eoap_uname');
 if (sDate === todayStr && sName) { document.getElementById('userTitle').innerText = 'ΕΟΑΠ • ' + sName; }
 else { document.getElementById('welcomeDate').innerText = 'Καλημέρα! (' + todayStr + ')'; document.getElementById('userModal').classList.add('active'); }
-window.saveDailyUser = function() {
+function saveDailyUser() {
 var v = document.getElementById('dailyUserInput').value.trim();
 if (!v) return;
 localStorage.setItem('eoap_udate', todayStr);
 localStorage.setItem('eoap_uname', v);
 document.getElementById('userTitle').innerText = 'ΕΟΑΠ • ' + v;
 closeModal('userModal');
-};
-window.openAdmin = function() {
+}
+function openAdmin() {
 if (prompt('PIN (1234):') === '1234') {
 document.getElementById('admRecipients').value = localStorage.getItem('eoap_recips') || '';
 document.getElementById('admSender').value = localStorage.getItem('eoap_sender') || '';
 renderAdminPts();
 document.getElementById('adminModal').classList.add('active');
 }
-};
-window.showSec = function(id) { ['sec1','sec2','sec3'].forEach(function(s) { document.getElementById(s).style.display = (s===id?'block':'none'); }); };
-window.saveRecips = function() { localStorage.setItem('eoap_recips', document.getElementById('admRecipients').value.trim()); alert('Αποθηκεύτηκαν!'); };
-window.saveSender = function() { localStorage.setItem('eoap_sender', document.getElementById('admSender').value.trim()); alert('Αποθηκεύτηκε!'); };
-function renderAdminPts() {
-document.getElementById('pointsList').innerHTML = points.map(function(p, i) {
-return '' + p.name + ' (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')X';
-}).join('');
 }
-window.addPoint = function() {
+function showSec(id) {
+document.getElementById('sec1').style.display = (id === 'sec1' ? 'block' : 'none');
+document.getElementById('sec2').style.display = (id === 'sec2' ? 'block' : 'none');
+document.getElementById('sec3').style.display = (id === 'sec3' ? 'block' : 'none');
+}
+function saveRecips() { localStorage.setItem('eoap_recips', document.getElementById('admRecipients').value.trim()); alert('Αποθηκεύτηκαν!'); }
+function saveSender() { localStorage.setItem('eoap_sender', document.getElementById('admSender').value.trim()); alert('Αποθηκεύτηκε!'); }
+function renderAdminPts() {
+var html = '';
+for (var i = 0; i < points.length; i++) {
+var p = points[i];
+html += '' + p.name + ' (' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ')X';
+}
+document.getElementById('pointsList').innerHTML = html;
+}
+function addPoint() {
 var n = document.getElementById('newPtName').value.trim();
 var c = document.getElementById('newPtCoords').value.split(',');
 if (n && c.length === 2) {
 points.push({ id: Date.now().toString(), name: n, lat: parseFloat(c[0]), lng: parseFloat(c[1]) });
 localStorage.setItem('eoap_points', JSON.stringify(points));
-renderAdminPts(); render();
+renderAdminPts(); drawMap();
 }
-};
-window.delPt = function(i) { points.splice(i, 1); localStorage.setItem('eoap_points', JSON.stringify(points)); renderAdminPts(); render(); };
-window.importKML = function(inp) {
+}
+function delPt(i) { points.splice(i, 1); localStorage.setItem('eoap_points', JSON.stringify(points)); renderAdminPts(); drawMap(); }
+function importKML(inp) {
 if (!inp.files[0]) return;
 var r = new FileReader();
 r.onload = function(e) {
@@ -267,17 +318,18 @@ var co = coEl.textContent.trim().split(',');
 if (co.length >= 2) imp.push({ id: Date.now() + '_' + i, name: nmEl.textContent.trim(), lat: parseFloat(co[1]), lng: parseFloat(co[0]) });
 }
 }
-if (imp.length > 0) { points = imp; localStorage.setItem('eoap_points', JSON.stringify(points)); renderAdminPts(); render(); alert('Εισήχθησαν ' + imp.length + ' σημεία!'); }
+if (imp.length > 0) { points = imp; localStorage.setItem('eoap_points', JSON.stringify(points)); renderAdminPts(); drawMap(); alert('Εισήχθησαν ' + imp.length + ' σημεία!'); }
 };
 r.readAsText(inp.files[0]);
-};
-window.sendDailyReport = function() {
+}
+function sendDailyReport() {
 var user = localStorage.getItem('eoap_uname') || 'Χρήστης';
 var recips = localStorage.getItem('eoap_recips') || '';
 if (!recips) { alert('Βάλτε πρώτα τα Emails παραληπτών από τις Ρυθμίσεις!'); return; }
 var csv = '\uFEFFΣημείο;Κατάσταση;Φωτόμετρο (mg/L);Χλώριο;Παρατηρήσεις;Ώρα\n';
 var miss = [];
-points.forEach(function(p) {
+for (var i = 0; i < points.length; i++) {
+var p = points[i];
 var r = records[p.id];
 if (r && r.photo) {
 csv += p.name + ';ΟΚ;' + r.photometer + ';' + r.chlorine + ' ' + r.unit + ';' + r.notes.split(';').join(',') + ';' + r.time + '\n';
@@ -285,16 +337,16 @@ csv += p.name + ';ΟΚ;' + r.photometer + ';' + r.chlorine + ' ' + r.unit + ';' 
 miss.push(p.name);
 csv += p.name + ';ΕΚΚΡΕΜΕΙ;;;;\n';
 }
-});
+}
 var a1 = document.createElement('a');
 a1.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
 a1.download = user + '_' + todayStr + '.csv';
 a1.click();
 var body = 'Χρήστης: ' + user + '\nΗμερομηνία: ' + todayStr + '\nΕκκρεμή σημεία:\n- ' + (miss.length ? miss.join('\n- ') : 'Κανένα');
 window.location.href = 'mailto:' + recips + '?subject=' + encodeURIComponent('Αναφορά Χλωρίου ΕΟΑΠ - ' + user) + '&body=' + encodeURIComponent(body);
-};
-window.closeModal = function(id) { document.getElementById(id).classList.remove('active'); };
-render();
 }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+window.onresize = drawMap;
+drawMap();
 
 
