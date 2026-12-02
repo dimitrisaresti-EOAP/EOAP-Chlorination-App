@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ΕΟΑΠ Έλεγχος Χλωρίου</title>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #f0f2f5; }
+    #header { height: 56px; background: #0d47a1; color: white; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: bold; font-size: 16px; box-shadow: 0 2px 5px rgba(0,0,0,0.2); z-index: 1000; position: relative; }
+    #header button { background: rgba(255,255,255,0.2); border: none; color: white; padding: 8px 12px; border-radius: 6px; font-size: 16px; cursor: pointer; margin-left: 6px; }
+    #map { height: calc(100% - 56px); width: 100%; z-index: 1; }
+    #sendBtn { position: fixed; bottom: 18px; left: 16px; right: 16px; z-index: 1000; background: #1565c0; color: white; border: none; padding: 16px; border-radius: 12px; font-size: 16px; font-weight: bold; box-shadow: 0 4px 12px rgba(0,0,0,0.3); cursor: pointer; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2000; align-items: center; justify-content: center; padding: 16px; }
+    .modal.active { display: flex; }
+    .card { background: white; width: 100%; max-width: 440px; border-radius: 14px; padding: 20px; max-height: 90vh; overflow-y: auto; }
+    .card h3 { margin-top: 0; color: #0d47a1; }
+    label { display: block; font-size: 13px; font-weight: bold; margin: 10px 0 4px; color: #333; }
+    input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+    .row { display: flex; gap: 8px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    .btn-primary { background: #1565c0; color: white; }
+    .btn-green { background: #2e7d32; color: white; }
+    .btn-orange { background: #ef6c00; color: white; }
+    .btn-gray { background: #e0e0e0; color: #333; }
+    .point-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+
+<div id="header">
+  <span id="userTitle">ΕΟΑΠ Χλώριο</span>
+  <div>
+    <button onclick="centerGPS()" title="Η θέση μου">📍</button>
+    <button onclick="toggleLayer()" title="Δορυφόρος / Δρόμοι">🛰️</button>
+    <button onclick="openAdmin()" title="Διαχείριση">⚙️</button>
+  </div>
+</div>
+
+<div id="map"></div>
+<button id="sendBtn" onclick="sendDailyReport()">Αποστολή Τέλους Ημέρας (0/0)</button>
+
+<!-- Modal Ονόματος Ημέρας -->
+<div id="userModal" class="modal">
+  <div class="card">
+    <h3 id="welcomeDate">Καλημέρα!</h3>
+    <label>Εισάγετε το Ονοματεπώνυμό σας:</label>
+    <input type="text" id="dailyUserInput" placeholder="π.χ. Γιώργος Παπαδόπουλος" />
+    <button class="btn btn-primary" onclick="saveDailyUser()">Συνέχεια στον Χάρτη</button>
+  </div>
+</div>
+
+<!-- Modal Φόρμας Σημείου -->
+<div id="formModal" class="modal">
+  <div class="card">
+    <h3 id="formPointTitle">Σημείο</h3>
+    <label>1. Ένδειξη φωτομέτρου (mg/L):</label>
+    <input type="number" step="0.01" id="fPhotometer" placeholder="π.χ. 0.45" />
+    <label>2. Προσθήκη χλωρίου:</label>
+    <div class="row">
+      <input type="number" step="0.1" id="fChlorine" placeholder="Ποσότητα" style="flex:2" />
+      <select id="fUnit" style="flex:1">
+        <option value="g">g</option>
+        <option value="Μπιτόνια">Μπιτόνια</option>
+      </select>
+    </div>
+    <label>3. Παρατηρήσεις:</label>
+    <textarea id="fNotes" rows="2" placeholder="Προαιρετικά σχόλια..."></textarea>
+    <label>4. Φωτογραφία Evidence (Υποχρεωτικό):</label>
+    <input type="file" accept="image/*" capture="environment" id="fPhotoInput" style="display:none" onchange="handlePhoto(this)" />
+    <button id="photoBtn" class="btn btn-orange" onclick="document.getElementById('fPhotoInput').click()">📷 Λήψη Φωτογραφίας</button>
+    <div id="photoPreview" style="margin-top:8px; text-align:center;"></div>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-gray" onclick="closeModal('formModal')">Ακύρωση</button>
+      <button class="btn btn-green" onclick="savePointCheck()">Αποθήκευση</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Διαχείρισης (3 Κουμπιά) -->
+<div id="adminModal" class="modal">
+  <div class="card">
+    <h3>Διαχείριση Εφαρμογής</h3>
+    <button class="btn btn-primary" onclick="showAdminSection('secRecipients')">1. Emails Παραληπτών (2-3 Emails)</button>
+    <button class="btn btn-primary" onclick="showAdminSection('secPoints')">2. Σημεία Χάρτη (KML & Χειροκίνητα)</button>
+    <button class="btn btn-primary" onclick="showAdminSection('secSender')">3. Ρύθμιση Αποστολής Email</button>
+
+    <div id="secRecipients" style="display:none; margin-top:12px; border-top:1px solid #ddd; padding-top:10px;">
+      <label>Emails Παραληπτών (χωρισμένα με κόμμα):</label>
+      <textarea id="admRecipients" rows="2" placeholder="email1@eoap.org.cy, email2@eoap.org.cy"></textarea>
+      <button class="btn btn-green" onclick="saveRecipients()">Αποθήκευση Παραληπτών</button>
+    </div>
+
+    <div id="secPoints" style="display:none; margin-top:12px; border-top:1px solid #ddd; padding-top:10px;">
+      <label>Εισαγωγή έτοιμου αρχείου KML:</label>
+      <input type="file" accept=".kml,.xml" onchange="importKML(this)" />
+      <label>Ή προσθήκη νέου σημείου χειροκίνητα:</label>
+      <input type="text" id="newPtName" placeholder="Όνομα Σημείου (π.χ. Δεξαμενή 1)" />
+      <input type="text" id="newPtCoords" placeholder="Συντεταγμένες (π.χ. 34.7595, 32.4518)" style="margin-top:6px;" />
+      <button class="btn btn-green" onclick="addManualPoint()">+ Προσθήκη Σημείου</button>
+      <div id="pointsList" style="margin-top:10px; max-height:180px; overflow-y:auto;"></div>
+    </div>
+
+    <div id="secSender" style="display:none; margin-top:12px; border-top:1px solid #ddd; padding-top:10px;">
+      <p style="font-size:12px; color:#555;">Για αυτόματη αποστολή χωρίς άνοιγμα Gmail, βάλτε δωρεάν κλειδιά από emailjs.com (αλλιώς ανοίγει αυτόματα το Email του κινητού με τα αρχεία):</p>
+      <label>EmailJS Public Key (Προαιρετικό):</label>
+      <input type="text" id="ejsPub" placeholder="π.χ. user_xxxx" />
+      <label>EmailJS Service ID:</label>
+      <input type="text" id="ejsSrv" placeholder="π.χ. service_xxxx" />
+      <label>EmailJS Template ID:</label>
+      <input type="text" id="ejsTpl" placeholder="π.χ. template_xxxx" />
+      <button class="btn btn-green" onclick="saveSender()">Αποθήκευση Ρυθμίσεων</button>
+    </div>
+
+    <button class="btn btn-gray" style="margin-top:16px;" onclick="closeModal('adminModal')">Κλείσιμο</button>
+  </div>
+</div>
+
+<script>
+  const todayStr = new Date().toLocaleDateString('el-GR').replace(/\//g, '-');
+  let points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
+    { id: '1', name: 'Γεροσκήπου Κέντρο (Δείγμα)', lat: 34.7595, lng: 32.4518 },
+    { id: '2', name: 'Πάφος Δεξαμενή (Δείγμα)', lat: 34.7754, lng: 32.4245 }
+  ];
+  let records = JSON.parse(localStorage.getItem('eoap_rec_' + todayStr) || '{}');
+  let userPos = null;
+  let activePoint = null;
+  let tempPhotoData = null;
+  let isSatellite = false;
+
+  // Αρχικοποίηση Χάρτη (Ολόκληρη Επαρχία Πάφου)
+  const map = L.map('map').setView([34.7754, 32.4245], 11);
+  const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  const satLayer = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}', { maxZoom: 19 });
+
+  function toggleLayer() {
+    if (isSatellite) { map.removeLayer(satLayer); streetLayer.addTo(map); }
+    else { map.removeLayer(streetLayer); satLayer.addTo(map); }
+    isSatellite = !isSatellite;
+  }
+
+  let markersGroup = L.layerGroup().addTo(map);
+  let userMarker = null;
+
+  function renderMarkers() {
+    markersGroup.clearLayers();
+    points.forEach(p => {
+      const done = !!records[p.id];
+      const color = done ? '#2e7d32' : '#d32f2f';
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="text-align:center; width:120px; margin-left:-60px;">
+          <div style="background:white; padding:2px 5px; border-radius:4px; font-size:11px; font-weight:bold; box-shadow:0 1px 3px rgba(0,0,0,0.4); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name}</div>
+          <div style="font-size:28px; color:${color}; line-height:1;">📍</div>
+        </div>`
+      });
+      const m = L.marker([p.lat, p.lng], { icon }).addTo(markersGroup);
+      m.on('click', () => onPointClick(p));
+    });
+    document.getElementById('sendBtn').innerText = `Αποστολή Τέλους Ημέρας (${Object.keys(records).length}/${points.length})`;
+  }
+
+  // GPS Παρακολούθηση
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(pos => {
+      userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (!userMarker) {
+        userMarker = L.circleMarker([userPos.lat, userPos.lng], { radius: 8, color: '#fff', weight: 2, fillColor: '#1976d2', fillOpacity: 1 }).addTo(map);
+      } else {
+        userMarker.setLatLng([userPos.lat, userPos.lng]);
+      }
+    }, err => console.warn(err), { enableHighAccuracy: true });
+  }
+
+  function centerGPS() {
+    if (userPos) map.setView([userPos.lat, userPos.lng], 16);
+
+  else alert('Αναμονή σήματος GPS... Ενεργοποιήστε την Τοποθεσία.');
+}
+function getDistanceMeters(lat1, lon1, lat2, lon2) {
+const R = 6371e3;
+const p1 = lat1 * Math.PI/180, p2 = lat2 * Math.PI/180;
+const dp = (lat2-lat1) * Math.PI/180, dl = (lon2-lon1) * Math.PI/180;
+const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+function onPointClick(p) {
+if (!userPos) {
+alert('Δεν εντοπίστηκε η θέση GPS σας. Ενεργοποιήστε την Τοποθεσία στο κινητό.');
+return;
+}
+const dist = getDistanceMeters(userPos.lat, userPos.lng, p.lat, p.lng);
+if (dist > 50) {
+alert(Εκτός εμβέλειας! Απέχετε ${Math.round(dist)} μέτρα. Πλησιάστε στα 50μ.);
+return;
+}
+activePoint = p;
+const ex = records[p.id] || {};
+document.getElementById('formPointTitle').innerText = p.name;
+document.getElementById('fPhotometer').value = ex.photometer || '';
+document.getElementById('fChlorine').value = ex.chlorine || '';
+document.getElementById('fUnit').value = ex.unit || 'g';
+document.getElementById('fNotes').value = ex.notes || '';
+tempPhotoData = ex.photo || null;
+updatePhotoUI();
+document.getElementById('formModal').classList.add('active');
+}
+function handlePhoto(input) {
+if (input.files && input.files[0]) {
+const reader = new FileReader();
+reader.onload = e => {
+const img = new Image();
+img.onload = () => {
+const canvas = document.createElement('canvas');
+const scale = Math.min(1, 1024 / img.width);
+canvas.width = img.width * scale;
+canvas.height = img.height * scale;
+canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+tempPhotoData = canvas.toDataURL('image/jpeg', 0.75);
+updatePhotoUI();
+};
+img.src = e.target.result;
+};
+reader.readAsDataURL(input.files[0]);
+}
+}
+function updatePhotoUI() {
+const btn = document.getElementById('photoBtn');
+const prev = document.getElementById('photoPreview');
+if (tempPhotoData) {
+btn.className = 'btn btn-green';
+btn.innerText = '✅ Φωτογραφία ΟΚ (Πάτα για αντικατάσταση)';
+prev.innerHTML = <img src="${tempPhotoData}" style="max-height:110px; border-radius:8px;" />;
+} else {
+btn.className = 'btn btn-orange';
+btn.innerText = '📷 Λήψη Φωτογραφίας (Υποχρεωτικό)';
+prev.innerHTML = '';
+}
+}
+function savePointCheck() {
+const ph = document.getElementById('fPhotometer').value.trim();
+const ch = document.getElementById('fChlorine').value.trim();
+const un = document.getElementById('fUnit').value;
+const nt = document.getElementById('fNotes').value.trim();
+if (!ph || !ch || !tempPhotoData) {
+alert('Συμπληρώστε φωτόμετρο, χλώριο και βγάλτε φωτογραφία!');
+return;
+}
+records[activePoint.id] = {
+name: activePoint.name, photometer: ph, chlorine: ch, unit: un, notes: nt,
+photo: tempPhotoData, time: new Date().toLocaleTimeString('el-GR', {hour:'2-digit', minute:'2-digit'})
+};
+localStorage.setItem('eoap_rec_' + todayStr, JSON.stringify(records));
+closeModal('formModal');
+renderMarkers();
+}
+// Ημερήσιος Έλεγχος Ονόματος
+const savedDate = localStorage.getItem('eoap_udate');
+const savedUser = localStorage.getItem('eoap_uname');
+if (savedDate === todayStr && savedUser) {
+document.getElementById('userTitle').innerText = ΕΟΑΠ • ${savedUser};
+} else {
+document.getElementById('welcomeDate').innerText = Καλημέρα! (${todayStr});
+document.getElementById('userModal').classList.add('active');
+}
+function saveDailyUser() {
+const val = document.getElementById('dailyUserInput').value.trim();
+if (!val) return;
+localStorage.setItem('eoap_udate', todayStr);
+localStorage.setItem('eoap_uname', val);
+document.getElementById('userTitle').innerText = ΕΟΑΠ • ${val};
+closeModal('userModal');
+}
+// Διαχείριση (PIN 1234)
+function openAdmin() {
+const pin = prompt('Εισάγετε PIN Διαχειριστή (1234):');
+if (pin === '1234') {
+document.getElementById('admRecipients').value = localStorage.getItem('eoap_recips') || '';
+document.getElementById('ejsPub').value = localStorage.getItem('ejs_pub') || '';
+document.getElementById('ejsSrv').value = localStorage.getItem('ejs_srv') || '';
+document.getElementById('ejsTpl').value = localStorage.getItem('ejs_tpl') || '';
+renderAdminPoints();
+document.getElementById('adminModal').classList.add('active');
+}
+}
+function showAdminSection(id) {
+['secRecipients','secPoints','secSender'].forEach(s => document.getElementById(s).style.display = (s===id?'block':'none'));
+}
+function saveRecipients() {
+localStorage.setItem('eoap_recips', document.getElementById('admRecipients').value.trim());
+alert('Οι παραλήπτες αποθηκεύτηκαν!');
+}
+function saveSender() {
+localStorage.setItem('ejs_pub', document.getElementById('ejsPub').value.trim());
+localStorage.setItem('ejs_srv', document.getElementById('ejsSrv').value.trim());
+localStorage.setItem('ejs_tpl', document.getElementById('ejsTpl').value.trim());
+alert('Οι ρυθμίσεις αποστολής αποθηκεύτηκαν!');
+}
+function renderAdminPoints() {
+const list = document.getElementById('pointsList');
+list.innerHTML = points.map((p, idx) => <div class="point-item"> <span><b>${p.name}</b><br><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></span> <button onclick="deletePoint(${idx})" style="background:#d32f2f; color:white; border:none; padding:5px 8px; border-radius:5px;">🗑️</button> </div>).join('');
+}
+function addManualPoint() {
+const name = document.getElementById('newPtName').value.trim();
+const parts = document.getElementById('newPtCoords').value.split(',');
+if (name && parts.length === 2) {
+const lat = parseFloat(parts[0]), lng = parseFloat(parts[1]);
+if (!isNaN(lat) && !isNaN(lng)) {
+points.push({ id: Date.now().toString(), name, lat, lng });
+localStorage.setItem('eoap_points', JSON.stringify(points));
+document.getElementById('newPtName').value = '';
+document.getElementById('newPtCoords').value = '';
+renderAdminPoints();
+renderMarkers();
+}
+}
+}
+function deletePoint(idx) {
+points.splice(idx, 1);
+localStorage.setItem('eoap_points', JSON.stringify(points));
+renderAdminPoints();
+renderMarkers();
+}
+function importKML(input) {
+if (!input.files[0]) return;
+const reader = new FileReader();
+reader.onload = e => {
+const xml = new DOMParser().parseFromString(e.target.result, 'text/xml');
+const pms = xml.getElementsByTagName('Placemark');
+let imported = [];
+for (let i = 0; i < pms.length; i++) {
+const name = pms[i].getElementsByTagName('name')[0]?.textContent.trim();
+const coords = pms[i].getElementsByTagName('coordinates')[0]?.textContent.trim().split(',');
+if (name && coords && coords.length >= 2) {
+const lng = parseFloat(coords[0]), lat = parseFloat(coords[1]);
+if (!isNaN(lat) && !isNaN(lng)) imported.push({ id: Date.now()+'_'+i, name, lat, lng });
+}
+}
+if (imported.length > 0) {
+points = imported;
+localStorage.setItem('eoap_points', JSON.stringify(points));
+renderAdminPoints();
+renderMarkers();
+alert(Εισήχθησαν ${imported.length} σημεία!);
+}
+};
+reader.readAsText(input.files[0]);
+}
+async function sendDailyReport() {
+const user = localStorage.getItem('eoap_uname') || 'Χρήστης';
+const recips = localStorage.getItem('eoap_recips') || '';
+if (!recips) { alert('Ρυθμίστε πρώτα τα Emails παραληπτών από το γρανάζι!'); return; }
+let csv = '\uFEFFΣημείο;Κατάσταση;Φωτόμετρο (mg/L);Προσθήκη Χλωρίου;Παρατηρήσεις;Ώρα\n';
+let missing = [];
+const zip = new JSZip();
+points.forEach(p => {
+const r = records[p.id];
+if (r && r.photo) {
+csv += ${p.name};ΟΚ;${r.photometer};${r.chlorine} ${r.unit};${r.notes.replace(/;/g,',')};${r.time}\n;
+const safeName = p.name.replace(/[\/:*?"<>|]/g, '_');
+zip.file(${safeName}.jpg, r.photo.split(',')[1], { base64: true });
+} else {
+missing.push(p.name);
+csv += ${p.name};ΕΚΚΡΕΜΕΙ;;;;\n;
+}
+});
+const missingText = missing.length === 0 ? 'Όλα τα σημεία ελέγχθηκαν!' : 'ΔΕΝ ελέγχθηκαν / χωρίς φωτογραφία:\n- ' + missing.join('\n- ');
+const summaryText = Χρήστης: ${user}\nΗμερομηνία: ${todayStr}\nΟλοκληρωμένα: ${Object.keys(records).length}/${points.length}\n\n${missingText};
+// Λήψη Excel (CSV) και ZIP φωτογραφιών στο κινητό
+const csvBlob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+const zipBlob = await zip.generateAsync({ type: 'blob' });
+const aCsv = document.createElement('a');
+aCsv.href = URL.createObjectURL(csvBlob);
+aCsv.download = ${user}_${todayStr}.csv;
+aCsv.click();
+const aZip = document.createElement('a');
+aZip.href = URL.createObjectURL(zipBlob);
+aZip.download = ${user}_${todayStr}.zip;
+aZip.click();
+// Αυτόματη αποστολή αν έχει ρυθμιστεί EmailJS, αλλιώς άνοιγμα Email
+const pub = localStorage.getItem('ejs_pub'), srv = localStorage.getItem('ejs_srv'), tpl = localStorage.getItem('ejs_tpl');
+if (pub && srv && tpl) {
+emailjs.init(pub);
+await emailjs.send(srv, tpl, { to_email: recips, user_name: user, date: todayStr, message: summaryText });
+alert('Η αναφορά στάλθηκε αυτόματα και τα αρχεία CSV & ZIP αποθηκεύτηκαν!');
+} else {
+window.location.href = mailto:${recips}?subject=${encodeURIComponent('Αναφορά Χλωρίου ΕΟΑΠ - ' + user + ' - ' + todayStr)}&body=${encodeURIComponent(summaryText + '\n\n(Επισυνάψτε τα 2 αρχεία CSV & ZIP που μόλις κατέβηκαν)')};
+}
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+renderMarkers();
