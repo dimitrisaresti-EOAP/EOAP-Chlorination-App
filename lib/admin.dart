@@ -11,20 +11,20 @@ class AdminScreen extends StatefulWidget {
   final Function(List<MapPoint>) onPointsUpdated;
   const AdminScreen({super.key, required this.points, required this.onPointsUpdated});
   @override
-  State<AdminScreen> createState() => _AdminScreenState();
+  State<AdminScreen> createState() => AdminScreenState();
 }
 
-class _AdminScreenState extends State<AdminScreen> {
-  late List<MapPoint> _localPoints;
+class AdminScreenState extends State<AdminScreen> {
+  late List<MapPoint> localPoints;
   @override
   void initState() {
     super.initState();
-    _localPoints = List.from(widget.points);
+    localPoints = List.from(widget.points);
   }
 
-  void _configureRecipients() async {
+  void configureRecipients() async {
     final prefs = await SharedPreferences.getInstance();
-    final ctrl = TextEditingController(text: prefs.getString('recipient_emails') ?? '');
+    final ctrl = TextEditingController(text: prefs.getString('recipientEmails') ?? '');
     if (!mounted) return;
     showDialog(context: context, builder: (ctx) => AlertDialog(
       title: const Text('1. Emails Παραληπτών'),
@@ -32,7 +32,7 @@ class _AdminScreenState extends State<AdminScreen> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')),
         ElevatedButton(onPressed: () async {
-          await prefs.setString('recipient_emails', ctrl.text.trim());
+          await prefs.setString('recipientEmails', ctrl.text.trim());
           Navigator.pop(ctx);
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Αποθηκεύτηκαν!')));
         }, child: const Text('Αποθήκευση')),
@@ -40,7 +40,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ));
   }
 
-  void _managePointsSheet() {
+  void managePointsSheet() {
     showModalBottomSheet(context: context, isScrollControlled: true, builder: (ctx) => StatefulBuilder(
       builder: (context, setSheetState) => Padding(
         padding: const EdgeInsets.all(16),
@@ -62,12 +62,12 @@ class _AdminScreenState extends State<AdminScreen> {
                     if (name != null && coords != null && coords.length >= 2) {
                       final lng = double.tryParse(coords[0].trim());
                       final lat = double.tryParse(coords[1].trim());
-                      if (lat != null && lng != null) imported.add(MapPoint(id: '${DateTime.now().millisecondsSinceEpoch}_${i++}', name: name, lat: lat, lng: lng));
+                      if (lat != null && lng != null) imported.add(MapPoint(id: '${DateTime.now().millisecondsSinceEpoch}-${i++}', name: name, lat: lat, lng: lng));
                     }
                   }
                   if (imported.isNotEmpty) {
-                    setSheetState(() => _localPoints = imported);
-                    widget.onPointsUpdated(_localPoints);
+                    setSheetState(() => localPoints = imported);
+                    widget.onPointsUpdated(localPoints);
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Εισήχθησαν ${imported.length} σημεία!')));
                   }
                 }
@@ -76,21 +76,21 @@ class _AdminScreenState extends State<AdminScreen> {
             const SizedBox(width: 8),
             Expanded(child: ElevatedButton.icon(
               icon: const Icon(Icons.add_location_alt), label: const Text('+ Νέο Σημείο'),
-              onPressed: () => _addOrEditPointDialog(null, setSheetState),
+              onPressed: () => addOrEditPointDialog(null, setSheetState),
             )),
           ]),
           const Divider(height: 24),
           Expanded(child: ListView.builder(
-            itemCount: _localPoints.length,
+            itemCount: localPoints.length,
             itemBuilder: (context, index) {
-              final p = _localPoints[index];
+              final p = localPoints[index];
               return ListTile(
                 title: Text(p.name), subtitle: Text('${p.lat.toStringAsFixed(5)}, ${p.lng.toStringAsFixed(5)}'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => _addOrEditPointDialog(p, setSheetState)),
+                  IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => addOrEditPointDialog(p, setSheetState)),
                   IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () {
-                    setSheetState(() => _localPoints.removeAt(index));
-                    widget.onPointsUpdated(_localPoints);
+                    setSheetState(() => localPoints.removeAt(index));
+                    widget.onPointsUpdated(localPoints);
                   }),
                 ]),
               );
@@ -101,7 +101,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ));
   }
 
-  void _addOrEditPointDialog(MapPoint? existing, StateSetter setSheetState) {
+  void addOrEditPointDialog(MapPoint? existing, StateSetter setSheetState) {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final coordsCtrl = TextEditingController(text: existing != null ? '${existing.lat}, ${existing.lng}' : '');
     showDialog(context: context, builder: (ctx) => AlertDialog(
@@ -121,12 +121,12 @@ class _AdminScreenState extends State<AdminScreen> {
             if (lat != null && lng != null) {
               setSheetState(() {
                 if (existing == null) {
-                  _localPoints.add(MapPoint(id: DateTime.now().millisecondsSinceEpoch.toString(), name: nameCtrl.text.trim(), lat: lat, lng: lng));
+                  localPoints.add(MapPoint(id: DateTime.now().millisecondsSinceEpoch.toString(), name: nameCtrl.text.trim(), lat: lat, lng: lng));
                 } else {
                   existing.name = nameCtrl.text.trim(); existing.lat = lat; existing.lng = lng;
                 }
               });
-              widget.onPointsUpdated(_localPoints);
+              widget.onPointsUpdated(localPoints);
               Navigator.pop(ctx);
             }
           }
@@ -135,10 +135,10 @@ class _AdminScreenState extends State<AdminScreen> {
     ));
   }
 
-  void _configureSender() async {
+  void configureSender() async {
     final prefs = await SharedPreferences.getInstance();
-    final emailCtrl = TextEditingController(text: prefs.getString('sender_email') ?? '');
-    final passCtrl = TextEditingController(text: prefs.getString('sender_pass') ?? '');
+    final emailCtrl = TextEditingController(text: prefs.getString('senderEmail') ?? '');
+    final passCtrl = TextEditingController(text: prefs.getString('senderPass') ?? '');
     if (!mounted) return;
     showDialog(context: context, builder: (ctx) => AlertDialog(
       title: const Text('3. Email Αποστολής (Gmail)'),
@@ -150,8 +150,8 @@ class _AdminScreenState extends State<AdminScreen> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')),
         ElevatedButton(onPressed: () async {
-          await prefs.setString('sender_email', emailCtrl.text.trim());
-          await prefs.setString('sender_pass', passCtrl.text.trim());
+          await prefs.setString('senderEmail', emailCtrl.text.trim());
+          await prefs.setString('senderPass', passCtrl.text.trim());
           Navigator.pop(ctx);
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Αποθηκεύτηκαν!')));
         }, child: const Text('Αποθήκευση')),
@@ -164,11 +164,11 @@ class _AdminScreenState extends State<AdminScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Διαχείριση Εφαρμογής')),
       body: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.mark_email_read, size: 28), label: const Text('1. Emails Παραληπτών (2-3 Emails)', style: TextStyle(fontSize: 16)), onPressed: _configureRecipients),
+        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.mark_email_read, size: 28), label: const Text('1. Emails Παραληπτών (2-3 Emails)', style: TextStyle(fontSize: 16)), onPressed: configureRecipients),
         const SizedBox(height: 16),
-        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.map, size: 28), label: const Text('2. Σημεία Χάρτη (KML & Χειροκίνητα)', style: TextStyle(fontSize: 16)), onPressed: _managePointsSheet),
+        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.map, size: 28), label: const Text('2. Σημεία Χάρτη (KML & Χειροκίνητα)', style: TextStyle(fontSize: 16)), onPressed: managePointsSheet),
         const SizedBox(height: 16),
-        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.outbox, size: 28), label: const Text('3. Email Αποστολής (Gmail)', style: TextStyle(fontSize: 16)), onPressed: _configureSender),
+        ElevatedButton.icon(style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(18)), icon: const Icon(Icons.outbox, size: 28), label: const Text('3. Email Αποστολής (Gmail)', style: TextStyle(fontSize: 16)), onPressed: configureSender),
       ])),
     );
   }
