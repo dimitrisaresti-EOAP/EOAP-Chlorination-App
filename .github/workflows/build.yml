@@ -27,7 +27,7 @@ jobs:
               ytile = int((1.0 - math.asinh(math.tan(lat_r)) / math.pi) / 2.0 * n)
               return (xtile, ytile)
           opener = urllib.request.build_opener()
-          opener.addheaders = [("User-Agent", "EOAP-Paphos-App/1.0")]
+          opener.addheaders = [("User-Agent", "Mozilla/5.0")]
           urllib.request.install_opener(opener)
           for z in range(10, 15):
               x1, y1 = deg2num(35.15, 32.25, z)
@@ -37,11 +37,10 @@ jobs:
                       os.makedirs(f"tiles/{z}/{x}", exist_ok=True)
                       out = f"tiles/{z}/{x}/{y}.png"
                       if not os.path.exists(out):
-                          try:
-                              urllib.request.urlretrieve(f"https://openstreetmap.org{z}/{x}/{y}.png", out)
-                              time.sleep(0.05)
-                          except Exception as e:
-                              print("Skip", z, x, y, e)
+                          url = f"https://arcgisonline.com{z}/{y}/{x}"
+                          urllib.request.urlretrieve(url, out)
+                          time.sleep(0.02)
+          print("Downloaded tiles:", sum(len(files) for _, _, files in os.walk("tiles")))
           EOF
 
       - name: Commit tiles to repo
