@@ -122,6 +122,7 @@
 
 <script>
 var P = window.location.protocol + '//';
+var NL = String.fromCharCode(10);
 var d = new Date();
 var todayStr = d.getDate() + '-' + (d.getMonth() + 1) + '-' + d.getFullYear();
 var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
@@ -330,23 +331,23 @@ function sendDailyReport() {
 var user = localStorage.getItem('eoap_uname') || 'Χρήστης';
 var recips = localStorage.getItem('eoap_recips') || '';
 if (!recips) { alert('Βάλτε πρώτα τα Emails παραληπτών από τις Ρυθμίσεις!'); return; }
-var csv = 'Σημείο;Κατάσταση;Φωτόμετρο (mg/L);Χλώριο;Παρατηρήσεις;Ώρα\n';
+var csv = 'Σημείο;Κατάσταση;Φωτόμετρο (mg/L);Χλώριο;Παρατηρήσεις;Ώρα' + NL;
 var miss = [];
 for (var i = 0; i < points.length; i++) {
 var p = points[i];
 var r = records[p.id];
 if (r && r.photo) {
-csv += p.name + ';ΟΚ;' + r.photometer + ';' + r.chlorine + ' ' + r.unit + ';' + r.notes.split(';').join(',') + ';' + r.time + '\n';
+csv += p.name + ';ΟΚ;' + r.photometer + ';' + r.chlorine + ' ' + r.unit + ';' + r.notes.split(';').join(',') + ';' + r.time + NL;
 } else {
 miss.push(p.name);
-csv += p.name + ';ΕΚΚΡΕΜΕΙ;;;;\n';
+csv += p.name + ';ΕΚΚΡΕΜΕΙ;;;;' + NL;
 }
 }
 var a1 = document.createElement('a');
 a1.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
 a1.download = user + '_' + todayStr + '.csv';
 a1.click();
-var body = 'Χρήστης: ' + user + '\nΗμερομηνία: ' + todayStr + '\nΕκκρεμή σημεία:\n- ' + (miss.length ? miss.join('\n- ') : 'Κανένα');
+var body = 'Χρήστης: ' + user + NL + 'Ημερομηνία: ' + todayStr + NL + 'Εκκρεμή σημεία:' + NL + '- ' + (miss.length ? miss.join(NL + '- ') : 'Κανένα');
 window.location.href = 'mailto:' + recips + '?subject=' + encodeURIComponent('Αναφορά Χλωρίου ΕΟΑΠ - ' + user) + '&body=' + encodeURIComponent(body);
 }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
@@ -355,5 +356,3 @@ window.onload = drawMap;
 drawMap();
 
 
-
-      
