@@ -1,4 +1,4 @@
-name: Download Paphos Map Tiles
+name: Build Offline Paphos App
 
 on:
   push:
@@ -11,24 +11,28 @@ permissions:
   contents: write
 
 jobs:
-  tiles:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Paphos District Tiles
+      - name: Generate App & Download Paphos Map Tiles
         run: |
           python3 - << 'EOF'
           import os, math, urllib.request, time
+
           def deg2num(lat, lon, zoom):
               lat_r = math.radians(lat)
               n = 2.0 ** zoom
               xtile = int((lon + 180.0) / 360.0 * n)
               ytile = int((1.0 - math.asinh(math.tan(lat_r)) / math.pi) / 2.0 * n)
               return (xtile, ytile)
+
           opener = urllib.request.build_opener()
           opener.addheaders = [("User-Agent", "Mozilla/5.0")]
           urllib.request.install_opener(opener)
+
+          host = "://arcgisonline.com"
           for z in range(10, 15):
               x1, y1 = deg2num(35.15, 32.25, z)
               x2, y2 = deg2num(34.65, 32.80, z)
@@ -37,16 +41,15 @@ jobs:
                       os.makedirs(f"tiles/{z}/{x}", exist_ok=True)
                       out = f"tiles/{z}/{x}/{y}.png"
                       if not os.path.exists(out):
-                          url = f"https://arcgisonline.com{z}/{y}/{x}"
-                          urllib.request.urlretrieve(url, out)
+                          urllib.request.urlretrieve(f"https://{host}/{z}/{y}/{x}", out)
                           time.sleep(0.02)
-          print("Downloaded tiles:", sum(len(files) for _, _, files in os.walk("tiles")))
+          print("Tiles ready!")
           EOF
 
-      - name: Commit tiles to repo
+      - name: Push tiles to GitHub Pages
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add tiles/
-          git commit -m "Add Paphos offline map tiles"
+          git commit -m "Update Paphos map tiles" || echo "Already updated"
           git push
