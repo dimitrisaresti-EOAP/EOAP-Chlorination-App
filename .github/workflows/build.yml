@@ -1,36 +1,53 @@
-name: Build Android APK
+name: Download Paphos Map Tiles
 
 on:
   push:
     branches: [ main ]
+    paths:
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  tiles:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.27.0'
-          channel: 'stable'
-
-      - name: Build APK
+      - name: Download Paphos District Tiles
         run: |
-          flutter create . --project-name eoap_chlorine_check --platforms=android --org com.eoap.chlorine
-          sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n</manifest>|' android/app/src/main/AndroidManifest.xml
-          cat android/app/src/main/AndroidManifest.xml
-          flutter pub get
-          flutter build apk --release
+          python3 -c '
+          import os, math, urllib.request, time
+          def deg2num(lat, lon, zoom):
+              lat_r = math.radians(lat)
+              n = 2.0 ** zoom
+              xtile = int((lon + 180.0) / 360.0 * n)
+              ytile = int((1.0 - math.asinh(math.tan(lat_r)) / math.pi) / 2.0 * n)
+              return (xtile, ytile)
+          opener = urllib.request.build_opener()
+          opener.addheaders = [("User-Agent", "EOAP-Paphos-App/1.0")]
+          urllib.request.install_opener(opener)
+          for z in range(10, 15):
+              x1, y1 = deg2num(35.15, 32.25, z)
+              x2, y2 = deg2num(34.65, 32.80, z)
+              for x in range(x1, x2 + 1):
+                  for y in range(y1, y2 + 1):
+                      os.makedirs(f"tiles/{z}/{x}", exist_ok=True)
+                      out = f"tiles/{z}/{x}/{y}.png"
+                      if not os.path.exists(out):
+                          try:
+                              urllib.request.urlretrieve(f"https://openstreetmap.org{z}/{x}/{y}.png", out)
+                              time.sleep(0.05)
+                          except Exception as e:
+                              print("Skip", z, x, y, e)
+          '
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: eoap-chlorine-app
-          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Commit tiles to repo
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add tiles/
+          git commit -m "Add Paphos offline map tiles" || echo "No new tiles"
+          git push
