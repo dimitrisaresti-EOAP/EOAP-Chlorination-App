@@ -18,7 +18,7 @@ jobs:
 
       - name: Download Paphos District Tiles
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, math, urllib.request, time
           def deg2num(lat, lon, zoom):
               lat_r = math.radians(lat)
@@ -42,12 +42,12 @@ jobs:
                               time.sleep(0.05)
                           except Exception as e:
                               print("Skip", z, x, y, e)
-          '
+          EOF
 
       - name: Commit tiles to repo
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add tiles/
-          git commit -m "Add Paphos offline map tiles" || echo "No new tiles"
+          git commit -m "Add Paphos offline map tiles"
           git push
