@@ -9,8 +9,8 @@
     body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #dfe6e9; }
     #header { height: 56px; background: #0d47a1; color: white; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: bold; z-index: 1000; position: relative; }
     #header button { background: rgba(255,255,255,0.25); border: none; color: white; padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; margin-left: 6px; }
-    #mapWrap { position: relative; width: 100%; height: calc(100vh - 56px); overflow: hidden; touch-action: none; background: #cfd8dc; }
-    #tileLayer, #markerLayer { position: absolute; inset: 0; }
+    #mapWrap { position: relative; width: 100vw; height: calc(100vh - 56px); overflow: hidden; touch-action: none; background: #cfd8dc; }
+    #tileLayer, #markerLayer { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
     #sendBtn { position: fixed; bottom: 18px; left: 16px; right: 16px; z-index: 1000; background: #1565c0; color: white; border: none; padding: 16px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
     #zoomBtns { position: fixed; top: 70px; left: 14px; z-index: 900; display: flex; flex-direction: column; gap: 6px; }
     #zoomBtns button { width: 42px; height: 42px; font-size: 22px; font-weight: bold; border: none; border-radius: 8px; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.3); cursor: pointer; }
@@ -29,7 +29,6 @@
   </style>
 </head>
 <body>
-
 <div id="header">
   <span id="userTitle">ΕΟΑΠ Χλώριο</span>
   <div>
@@ -37,20 +36,16 @@
     <button onclick="openAdmin()">Ρυθμίσεις</button>
   </div>
 </div>
-
 <div id="zoomBtns">
   <button onclick="changeZoom(1)">+</button>
   <button onclick="changeZoom(-1)">-</button>
 </div>
-
 <div id="mapWrap">
   <div id="tileLayer"></div>
   <div id="markerLayer"></div>
 </div>
-
 <button id="sendBtn" onclick="sendDailyReport()">Αποστολή Τέλους Ημέρας</button>
 
-<!-- Modal Ονόματος -->
 <div id="userModal" class="modal">
   <div class="card">
     <h3 id="welcomeDate">Καλημέρα!</h3>
@@ -60,18 +55,16 @@
   </div>
 </div>
 
-<!-- Modal Επιλογής Σημείου (Πλοήγηση Google Maps ή Έλεγχος 50μ) -->
 <div id="actionModal" class="modal">
   <div class="card">
     <h3 id="actPointTitle">Σημείο</h3>
     <p id="actPointDist" style="font-size:14px; color:#444;"></p>
-    <button class="btn btn-primary" onclick="openGoogleMaps()">🗺️ Πλοήγηση στο Google Maps</button>
-    <button class="btn btn-green" onclick="startCheckForm()">✅ Έναρξη Ελέγχου (Εντός 50μ)</button>
+    <button class="btn btn-primary" onclick="openGoogleMaps()">Πλοήγηση στο Google Maps</button>
+    <button class="btn btn-green" onclick="startCheckForm()">Έναρξη Ελέγχου (Εντός 50μ)</button>
     <button class="btn btn-gray" onclick="closeModal('actionModal')">Κλείσιμο</button>
   </div>
 </div>
 
-<!-- Modal Φόρμας Ελέγχου -->
 <div id="formModal" class="modal">
   <div class="card">
     <h3 id="formPointTitle">Σημείο</h3>
@@ -98,20 +91,17 @@
   </div>
 </div>
 
-<!-- Modal Διαχείρισης -->
 <div id="adminModal" class="modal">
   <div class="card">
     <h3>Διαχείριση</h3>
     <button class="btn btn-primary" onclick="showSec('sec1')">1. Emails Παραληπτών</button>
     <button class="btn btn-primary" onclick="showSec('sec2')">2. Σημεία Χάρτη (KML & Χειροκίνητα)</button>
     <button class="btn btn-primary" onclick="showSec('sec3')">3. Email Αποστολής</button>
-
     <div id="sec1" style="display:none; margin-top:10px;">
       <label>Emails Παραληπτών (με κόμμα):</label>
       <textarea id="admRecipients" rows="2"></textarea>
       <button class="btn btn-green" onclick="saveRecips()">Αποθήκευση</button>
     </div>
-
     <div id="sec2" style="display:none; margin-top:10px;">
       <label>Εισαγωγή KML:</label>
       <input type="file" accept=".kml,.xml" onchange="importKML(this)" />
@@ -121,18 +111,17 @@
       <button class="btn btn-green" onclick="addPoint()">+ Προσθήκη</button>
       <div id="pointsList" style="margin-top:10px; max-height:150px; overflow-y:auto;"></div>
     </div>
-
     <div id="sec3" style="display:none; margin-top:10px;">
       <label>Email Αποστολέα:</label>
       <input type="text" id="admSender" placeholder="eoap@gmail.com" />
       <button class="btn btn-green" onclick="saveSender()">Αποθήκευση</button>
     </div>
-
     <button class="btn btn-gray" onclick="closeModal('adminModal')">Κλείσιμο</button>
   </div>
 </div>
 
 <script>
+var P = window.location.protocol + '//';
 var d = new Date();
 var todayStr = d.getDate() + '-' + (d.getMonth() + 1) + '-' + d.getFullYear();
 var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
@@ -141,10 +130,7 @@ var points = JSON.parse(localStorage.getItem('eoap_points') || 'null') || [
 ];
 var records = JSON.parse(localStorage.getItem('eoap_rec_' + todayStr) || '{}');
 var userPos = null, activePoint = null, tempPhoto = null;
-
-// Τοπικοί Χάρτες Επαρχίας Πάφου (Zoom 10 - 14)
 var centerLat = 34.7754, centerLng = 32.4245, zoom = 11;
-var wrap = document.getElementById('mapWrap');
 
 function lat2tile(lat, z) { return (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z); }
 function lng2tile(lng, z) { return (lng + 180) / 360 * Math.pow(2, z); }
@@ -152,7 +138,8 @@ function tile2lat(y, z) { var n = Math.PI - 2 * Math.PI * y / Math.pow(2, z); re
 function tile2lng(x, z) { return x / Math.pow(2, z) * 360 - 180; }
 
 function drawMap() {
-  var w = wrap.clientWidth, h = wrap.clientHeight;
+  var w = window.innerWidth || document.documentElement.clientWidth || 360;
+  var h = (window.innerHeight || document.documentElement.clientHeight || 640) - 56;
   var cx = lng2tile(centerLng, zoom), cy = lat2tile(centerLat, zoom);
   var tilesX = Math.ceil(w / 256) + 2, tilesY = Math.ceil(h / 256) + 2;
   var startX = Math.floor(cx - tilesX / 2), startY = Math.floor(cy - tilesY / 2);
@@ -165,7 +152,8 @@ function drawMap() {
       var tx = ((x % maxT) + maxT) % maxT;
       var px = Math.round(w / 2 + (x - cx) * 256);
       var py = Math.round(h / 2 + (y - cy) * 256);
-      tHtml += '<img src="tiles/' + zoom + '/' + tx + '/' + y + '.png" style="position:absolute;left:' + px + 'px;top:' + py + 'px;width:256px;height:256px;pointer-events:none;" />';
+      var onlineUrl = P + '://arcgisonline.com' + zoom + '/' + y + '/' + tx;
+      tHtml += '<img src="' + onlineUrl + '" style="position:absolute;left:' + px + 'px;top:' + py + 'px;width:256px;height:256px;pointer-events:none;" />';
     }
   }
   document.getElementById('tileLayer').innerHTML = tHtml;
@@ -183,12 +171,12 @@ function drawMap() {
     var col = records[p.id] ? '#2e7d32' : '#d32f2f';
     mHtml += '<div onclick="clickPoint(' + i + ')" style="position:absolute;left:' + (px - 60) + 'px;top:' + (py - 36) + 'px;width:120px;text-align:center;cursor:pointer;">' +
       '<div style="background:white;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:bold;border:1px solid #555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + p.name + '</div>' +
-      '<div style="width:20px;height:20px;background:' + col + ';border:2px solid white;border-radius:50%;margin:2px auto;box-shadow:0 2px 5px rgba(0,0,0,0.5);"></div></div>';
-  }
-
-  document.getElementById('markerLayer').innerHTML = mHtml;
+'';
+}
+document.getElementById('markerLayer').innerHTML = mHtml;
 document.getElementById('sendBtn').innerText = 'Αποστολή Τέλους Ημέρας (' + Object.keys(records).length + '/' + points.length + ')';
 }
+var wrap = document.getElementById('mapWrap');
 var dragging = false, lastX = 0, lastY = 0;
 wrap.onpointerdown = function(e) { if (e.target.id === 'mapWrap' || e.target.id === 'markerLayer') { dragging = true; lastX = e.clientX; lastY = e.clientY; } };
 window.onpointermove = function(e) {
@@ -203,10 +191,7 @@ drawMap();
 };
 window.onpointerup = function() { dragging = false; };
 wrap.onwheel = function(e) { changeZoom(e.deltaY < 0 ? 1 : -1); };
-function changeZoom(dz) {
-zoom = Math.max(10, Math.min(14, zoom + dz));
-drawMap();
-}
+function changeZoom(dz) { zoom = Math.max(9, Math.min(17, zoom + dz)); drawMap(); }
 if (navigator.geolocation) {
 navigator.geolocation.watchPosition(function(pos) {
 userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -214,7 +199,7 @@ drawMap();
 });
 }
 function centerGPS() {
-if (userPos) { centerLat = userPos.lat; centerLng = userPos.lng; zoom = 14; drawMap(); }
+if (userPos) { centerLat = userPos.lat; centerLng = userPos.lng; zoom = 15; drawMap(); }
 else alert('Ενεργοποιήστε το GPS στη συσκευή σας.');
 }
 function distM(lat1, lon1, lat2, lon2) {
@@ -235,7 +220,6 @@ document.getElementById('actPointDist').innerText = 'Αναμονή σήματο
 document.getElementById('actionModal').classList.add('active');
 }
 function openGoogleMaps() {
-var P = window.location.protocol + '//';
 window.open(P + 'google.com' + activePoint.lat + ',' + activePoint.lng, '_blank');
 }
 function startCheckForm() {
@@ -346,7 +330,7 @@ function sendDailyReport() {
 var user = localStorage.getItem('eoap_uname') || 'Χρήστης';
 var recips = localStorage.getItem('eoap_recips') || '';
 if (!recips) { alert('Βάλτε πρώτα τα Emails παραληπτών από τις Ρυθμίσεις!'); return; }
-var csv = '\uFEFFΣημείο;Κατάσταση;Φωτόμετρο (mg/L);Χλώριο;Παρατηρήσεις;Ώρα\n';
+var csv = 'Σημείο;Κατάσταση;Φωτόμετρο (mg/L);Χλώριο;Παρατηρήσεις;Ώρα\n';
 var miss = [];
 for (var i = 0; i < points.length; i++) {
 var p = points[i];
@@ -367,5 +351,9 @@ window.location.href = 'mailto:' + recips + '?subject=' + encodeURIComponent('Α
 }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 window.onresize = drawMap;
+window.onload = drawMap;
 drawMap();
 
+
+
+      
